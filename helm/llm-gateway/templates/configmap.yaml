@@ -11,6 +11,7 @@ data:
   CACHE_TTL_SECONDS: {{ .Values.config.cacheTtlSeconds | quote }}
   OTEL_SERVICE_NAME: {{ .Values.config.otelServiceName | quote }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otelExporterOtlpEndpoint | quote }}
+  DATABASE_URL: {{ .Values.config.databaseUrl | default "/data/governance.db" | quote }}
   {{- if .Values.redis.enabled }}
   REDIS_URL: {{ include "llm-gateway.redisUrl" . | quote }}
   {{- end }}

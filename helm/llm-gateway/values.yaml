@@ -66,10 +66,12 @@ config:
   cacheTtlSeconds: "300"
   otelServiceName: "llm-guardrail-gateway"
   otelExporterOtlpEndpoint: ""
+  databaseUrl: "/data/governance.db"
 
 secrets:
   existingSecret: ""
   geminiApiKey: ""
+  adminApiKey: "dev-admin-key"
 
 redis:
   enabled: true
