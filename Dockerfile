@@ -22,12 +22,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-RUN groupadd --system --gid 10001 appuser \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' \
+    && groupadd --system --gid 10001 appuser \
     && useradd --system --uid 10001 --gid appuser --create-home appuser
 
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+RUN /opt/venv/bin/pip install --no-cache-dir --upgrade 'setuptools>=78.1.1'
 COPY --chown=appuser:appuser app ./app
 
 USER appuser
