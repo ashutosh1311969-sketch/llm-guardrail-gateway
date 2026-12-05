@@ -1,0 +1,3 @@
+# False positive from upstream python:3.12-slim third-party SBOM;
+# verified setuptools==84.2.1 in both /opt/venv and /usr/local.
+CVE-2025-47273
