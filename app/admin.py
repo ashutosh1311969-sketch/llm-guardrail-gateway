@@ -1,9 +1,13 @@
 """Admin API router for virtual key management, audit logs, and FinOps reports."""
 
+import csv
+import io
+import json
 import secrets
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from redis.asyncio import Redis
 
 from app.circuit_breaker import CircuitBreaker
@@ -176,4 +180,69 @@ async def get_circuits_health(
             )
             for s in statuses
         ]
+    )
+
+
+@router.get(
+    "/reports/export",
+    dependencies=[Depends(require_admin_key)],
+)
+async def export_reports(
+    db: Annotated[GovernanceDB, Depends(get_db)],
+    report_format: Literal["csv", "json"] = Query(default="csv", alias="format"),
+    tenant_id: str | None = None,
+) -> Response:
+    """Export FinOps & compliance audit logs as downloadable CSV or JSON."""
+    items, total = await db.list_audit_logs(
+        tenant_id=tenant_id,
+        limit=10_000,
+        offset=0,
+    )
+
+    if report_format == "json":
+        payload = {
+            "generated_at": datetime.now(UTC).isoformat(),
+            "tenant_id": tenant_id,
+            "total": total,
+            "items": items,
+        }
+        return Response(
+            content=json.dumps(payload, indent=2),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": 'attachment; filename="llm-gateway-audit-report.json"'
+            },
+        )
+
+    buf = io.StringIO()
+    fieldnames = [
+        "id",
+        "timestamp",
+        "tenant_id",
+        "key_prefix",
+        "model",
+        "cache_hit",
+        "pii_redacted",
+        "pii_types",
+        "latency_ms",
+        "estimated_cost_usd",
+        "status_code",
+        "failover_used",
+    ]
+    writer = csv.DictWriter(buf, fieldnames=fieldnames)
+    writer.writeheader()
+    for row in items:
+        writer.writerow(
+            {
+                **row,
+                "pii_types": "|".join(row.get("pii_types", [])),
+            }
+        )
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="llm-gateway-audit-report.csv"'
+        },
     )

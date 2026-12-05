@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Guardrail Gateway — Control Plane</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <!-- Top Admin Auth Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white">LG</div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight">Enterprise LLM Guardrail Gateway</h1>
+          <p class="text-xs text-slate-400">FinOps, Governance, Circuit Breakers &amp; Compliance Control Plane</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          id="adminKeyInput"
+          type="password"
+          placeholder="Enter ADMIN_API_KEY"
+          class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-56"
+        />
+        <button
+          onclick="saveAdminKey()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-3.5 py-1.5 rounded-lg transition"
+        >
+          Authenticate
+        </button>
+        <button
+          onclick="refreshAll()"
+          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm px-3 py-1.5 rounded-lg transition"
+        >
+          Refresh
+        </button>
+        <span id="authStatus" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">Not authenticated</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Error Banner -->
+    <div id="errorBanner" class="hidden rounded-lg border border-rose-700 bg-rose-950/60 px-4 py-3 text-sm text-rose-200"></div>
+
+    <!-- Live KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total Requests</p>
+        <p id="kpiRequests" class="mt-2 text-3xl font-bold text-white">0</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total Spend (USD)</p>
+        <p id="kpiSpend" class="mt-2 text-3xl font-bold text-emerald-400">$0.0000</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Cache Hit Rate &amp; Savings</p>
+        <p id="kpiCache" class="mt-2 text-2xl font-bold text-sky-400">0% ($0.0000)</p>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">PII Redactions Blocked</p>
+        <p id="kpiPii" class="mt-2 text-3xl font-bold text-amber-400">0</p>
+      </div>
+    </section>
+
+    <!-- Circuit Breaker Health Badges -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Upstream Model Circuit Breakers</h2>
+        <span class="text-xs text-slate-500">GET /admin/health/circuits</span>
+      </div>
+      <div id="circuitBadges" class="flex flex-wrap gap-3 text-sm text-slate-400">
+        Authenticate to view circuit breaker states.
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Spend by Tenant (USD)</h2>
+        <div class="h-64">
+          <canvas id="spendChart"></canvas>
+        </div>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Cache Hit vs. Miss Ratio</h2>
+        <div class="h-64 flex items-center justify-center">
+          <canvas id="cacheChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Virtual Key Management -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Virtual Key Management</h2>
+        <span class="text-xs text-slate-500">/admin/keys</span>
+      </div>
+
+      <form onsubmit="createVirtualKey(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <input id="vkTenant" required placeholder="Tenant ID (e.g. acme)" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <input id="vkBudget" required type="number" step="0.01" min="0.01" value="10.00" placeholder="Monthly Budget USD" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <input id="vkRpm" required type="number" min="1" value="60" placeholder="RPM Limit" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">
+          Create Virtual Key
+        </button>
+      </form>
+
+      <!-- One-time raw key banner -->
+      <div id="newKeyBanner" class="hidden rounded-lg border border-emerald-700 bg-emerald-950/60 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="text-xs text-emerald-200">
+          <span class="font-semibold">New Virtual Key (copy now — shown once):</span>
+          <code id="newKeyValue" class="ml-2 bg-slate-900 px-2 py-1 rounded text-emerald-300 font-mono"></code>
+        </div>
+        <button onclick="copyNewKey()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3 py-1.5 rounded">Copy Key</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-4">Prefix</th>
+              <th class="py-2 pr-4">Tenant</th>
+              <th class="py-2 pr-4">Monthly Budget</th>
+              <th class="py-2 pr-4">RPM</th>
+              <th class="py-2 pr-4">Status</th>
+              <th class="py-2">Action</th>
+            </tr>
+          </thead>
+          <tbody id="keysTableBody" class="divide-y divide-slate-800/70 text-slate-300"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Audit Logs & Report Export -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Audit Logs &amp; FinOps Export</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="filterTenant" placeholder="Filter tenant_id" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs" />
+          <select id="filterStatus" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
+            <option value="">All Statuses</option>
+            <option value="200">200 OK</option>
+            <option value="402">402 Budget Exceeded</option>
+            <option value="429">429 Rate Limited</option>
+            <option value="502">502 Upstream Error</option>
+          </select>
+          <button onclick="loadAuditLogs()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs px-3 py-1.5 rounded-lg">Apply</button>
+          <button onclick="exportReport('csv')" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg">Export CSV</button>
+          <button onclick="exportReport('json')" class="bg-sky-700 hover:bg-sky-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg">Export JSON</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="uppercase text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Timestamp</th>
+              <th class="py-2 pr-3">Tenant</th>
+              <th class="py-2 pr-3">Model</th>
+              <th class="py-2 pr-3">Status</th>
+              <th class="py-2 pr-3">Cache</th>
+              <th class="py-2 pr-3">Failover</th>
+              <th class="py-2 pr-3">PII</th>
+              <th class="py-2 pr-3">Latency</th>
+              <th class="py-2">Cost (USD)</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody" class="divide-y divide-slate-800/70 text-slate-300"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "llm_gw_admin_key";
+    let spendChart = null;
+    let cacheChart = null;
+
+    function getAdminKey() {
+      return sessionStorage.getItem(STORAGE_KEY) || "";
+    }
+
+    function saveAdminKey() {
+      const val = document.getElementById("adminKeyInput").value.trim();
+      if (val) {
+        sessionStorage.setItem(STORAGE_KEY, val);
+        refreshAll();
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById("errorBanner");
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+      } else {
+        el.classList.remove("hidden");
+        el.textContent = msg;
+      }
+    }
+
+    async function apiFetch(path, options = {}) {
+      const key = getAdminKey();
+      const headers = { ...(options.headers || {}), "X-Admin-Key": key };
+      const resp = await fetch(path, { ...options, headers });
+      if (!resp.ok) {
+        const body = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${body}`);
+      }
+      return resp;
+    }
+
+    async function loadSummary() {
+      const resp = await apiFetch("/admin/reports/summary");
+      const data = await resp.json();
+      const tenants = data.tenants || [];
+
+      let totalReq = 0, totalSpend = 0, totalHits = 0, totalSavings = 0, totalPii = 0;
+      tenants.forEach(t => {
+        totalReq += t.total_requests;
+        totalSpend += t.total_spend_usd;
+        totalHits += t.cache_hits;
+        totalSavings += t.estimated_cache_savings_usd;
+        totalPii += t.pii_redactions;
+      });
+
+      const hitRate = totalReq > 0 ? ((totalHits / totalReq) * 100).toFixed(1) : "0.0";
+      document.getElementById("kpiRequests").textContent = totalReq.toLocaleString();
+      document.getElementById("kpiSpend").textContent = `$${totalSpend.toFixed(4)}`;
+      document.getElementById("kpiCache").textContent = `${hitRate}% ($${totalSavings.toFixed(4)})`;
+      document.getElementById("kpiPii").textContent = totalPii.toLocaleString();
+
+      renderCharts(tenants, totalHits, Math.max(0, totalReq - totalHits));
+    }
+
+    function renderCharts(tenants, totalHits, totalMisses) {
+      const spendCtx = document.getElementById("spendChart").getContext("2d");
+      if (spendChart) spendChart.destroy();
+      spendChart = new Chart(spendCtx, {
+        type: "bar",
+        data: {
+          labels: tenants.map(t => t.tenant_id),
+          datasets: [{
+            label: "Spend (USD)",
+            data: tenants.map(t => t.total_spend_usd),
+            backgroundColor: "#6366f1",
+            borderRadius: 6,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+          }
+        }
+      });
+
+      const cacheCtx = document.getElementById("cacheChart").getContext("2d");
+      if (cacheChart) cacheChart.destroy();
+      cacheChart = new Chart(cacheCtx, {
+        type: "doughnut",
+        data: {
+          labels: ["Cache Hits", "Cache Misses"],
+          datasets: [{
+            data: [totalHits, totalMisses],
+            backgroundColor: ["#38bdf8", "#334155"],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } }
+        }
+      });
+    }
+
+    async function loadCircuits() {
+      const resp = await apiFetch("/admin/health/circuits");
+      const data = await resp.json();
+      const container = document.getElementById("circuitBadges");
+      container.innerHTML = "";
+      (data.circuits || []).forEach(c => {
+        const badgeColor =
+          c.state === "closed" ? "bg-emerald-950 border-emerald-700 text-emerald-300" :
+          c.state === "half_open" ? "bg-amber-950 border-amber-700 text-amber-300" :
+          "bg-rose-950 border-rose-700 text-rose-300";
+        const div = document.createElement("div");
+        div.className = `px-3 py-1.5 rounded-lg border text-xs font-medium ${badgeColor}`;
+        div.textContent = `${c.model}: ${c.state.toUpperCase()} (failures=${c.failures})`;
+        container.appendChild(div);
+      });
+    }
+
+    async function loadKeys() {
+      const resp = await apiFetch("/admin/keys");
+      const keys = await resp.json();
+      const tbody = document.getElementById("keysTableBody");
+      tbody.innerHTML = keys.map(k => `
+        <tr>
+          <td class="py-2 pr-4 font-mono text-xs">${k.key_prefix}...</td>
+          <td class="py-2 pr-4">${k.tenant_id}</td>
+          <td class="py-2 pr-4">$${Number(k.monthly_budget_usd).toFixed(2)}</td>
+          <td class="py-2 pr-4">${k.rpm_limit}</td>
+          <td class="py-2 pr-4">
+            <span class="px-2 py-0.5 rounded-full text-xs ${k.is_active ? "bg-emerald-950 text-emerald-300" : "bg-slate-800 text-slate-400"}">
+              ${k.is_active ? "Active" : "Revoked"}
+            </span>
+          </td>
+          <td class="py-2">
+            ${k.is_active ? `<button onclick="revokeKey('${k.id}')" class="text-rose-400 hover:text-rose-300 text-xs">Revoke</button>` : "-"}
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function createVirtualKey(e) {
+      e.preventDefault();
+      const body = {
+        tenant_id: document.getElementById("vkTenant").value.trim(),
+        monthly_budget_usd: parseFloat(document.getElementById("vkBudget").value),
+        rpm_limit: parseInt(document.getElementById("vkRpm").value, 10)
+      };
+      const resp = await apiFetch("/admin/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const created = await resp.json();
+      document.getElementById("newKeyValue").textContent = created.api_key;
+      document.getElementById("newKeyBanner").classList.remove("hidden");
+      await loadKeys();
+    }
+
+    function copyNewKey() {
+      const key = document.getElementById("newKeyValue").textContent;
+      navigator.clipboard.writeText(key);
+    }
+
+    async function revokeKey(id) {
+      await apiFetch(`/admin/keys/${id}`, { method: "DELETE" });
+      await loadKeys();
+    }
+
+    async function loadAuditLogs() {
+      const params = new URLSearchParams({ limit: "50", offset: "0" });
+      const tenant = document.getElementById("filterTenant").value.trim();
+      const status = document.getElementById("filterStatus").value;
+      if (tenant) params.set("tenant_id", tenant);
+      if (status) params.set("status_code", status);
+
+      const resp = await apiFetch(`/admin/audit-logs?${params.toString()}`);
+      const data = await resp.json();
+      const tbody = document.getElementById("auditTableBody");
+      tbody.innerHTML = (data.items || []).map(row => `
+        <tr>
+          <td class="py-2 pr-3 font-mono">${row.timestamp.slice(0, 19).replace("T", " ")}</td>
+          <td class="py-2 pr-3">${row.tenant_id}</td>
+          <td class="py-2 pr-3">${row.model}</td>
+          <td class="py-2 pr-3">${row.status_code}</td>
+          <td class="py-2 pr-3">${row.cache_hit ? "HIT" : "MISS"}</td>
+          <td class="py-2 pr-3">${row.failover_used ? "YES" : "NO"}</td>
+          <td class="py-2 pr-3">${row.pii_redacted ? row.pii_types.join(", ") : "-"}</td>
+          <td class="py-2 pr-3">${row.latency_ms} ms</td>
+          <td class="py-2">$${Number(row.estimated_cost_usd).toFixed(6)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function exportReport(format) {
+      const params = new URLSearchParams({ format });
+      const tenant = document.getElementById("filterTenant").value.trim();
+      if (tenant) params.set("tenant_id", tenant);
+
+      const resp = await apiFetch(`/admin/reports/export?${params.toString()}`);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `llm-gateway-audit-report.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function refreshAll() {
+      const key = getAdminKey();
+      const statusEl = document.getElementById("authStatus");
+      if (!key) {
+        statusEl.textContent = "Not authenticated";
+        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400";
+        return;
+      }
+      try {
+        showError("");
+        await Promise.all([loadSummary(), loadCircuits(), loadKeys(), loadAuditLogs()]);
+        statusEl.textContent = "Authenticated";
+        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300";
+      } catch (err) {
+        showError(err.message);
+        statusEl.textContent = "Auth failed";
+        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-rose-950 text-rose-300";
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const existing = getAdminKey();
+      if (existing) {
+        document.getElementById("adminKeyInput").value = existing;
+        refreshAll();
+      }
+    });
+  </script>
+</body>
+</html>

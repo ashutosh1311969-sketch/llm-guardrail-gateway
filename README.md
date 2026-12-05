@@ -8,16 +8,20 @@ Production-grade OpenAI-compatible LLM gateway built with **Python 3.12**, **Fas
 
 ```mermaid
 flowchart LR
-    Client["Client (X-Tenant-ID)"] --> Gateway["FastAPI Gateway (:8000)"]
-    Gateway --> RateLimit["Redis Sliding-Window Rate Limiter"]
+    Client["Client (Bearer gw_live_... or X-Tenant-ID)"] --> Gateway["FastAPI Gateway (:8000)"]
+    Gateway --> Auth["Virtual Key Auth & Audit Store (SQLite)"]
+    Auth --> RateLimit["Redis Sliding-Window Rate Limiter"]
     RateLimit -- "429 Too Many Requests" --> Client
     RateLimit -- "Allowed" --> Guardrail["PII & Secret Redaction Guardrail"]
     Guardrail --> Cache["Redis SHA-256 Response Cache"]
     Cache -- "Cache Hit (0 USD)" --> Client
-    Cache -- "Cache Miss" --> Gemini["Google Gemini (Primary -> Fallback)"]
+    Cache -- "Cache Miss" --> Budget["Redis Lua Monthly Budget (402)"]
+    Budget -- "Allowed" --> CB["Redis Circuit Breaker (CLOSED/OPEN/HALF-OPEN)"]
+    CB --> Gemini["Google Gemini (Primary -> Fallback / SSE Stream)"]
     Gemini --> Gateway
     Gateway --> Metrics["GET /metrics (Prometheus)"]
     Gateway --> OTel["OpenTelemetry OTLP Traces"]
+    Admin["Control Plane UI (/dashboard)"] --> Gateway
 ```
 
 ### Core Capabilities
@@ -106,4 +110,25 @@ curl -X POST http://localhost:8000/v1/chat/completions \
 
 # Scrape Prometheus metrics
 curl http://localhost:8000/metrics
+```
+
+## Control Plane Dashboard & FinOps Export
+
+Open the zero-build-step Control Plane & Observability Dashboard at `http://localhost:8000/dashboard`:
+
+1. Enter your `ADMIN_API_KEY` in the top bar and click **Authenticate** (stored in browser `sessionStorage`).
+2. View live **KPI cards** (Total Requests, Total Spend, Cache Hit Rate & Savings, PII Redactions Blocked), **Chart.js** visualizations, and **Circuit Breaker** health badges (`GET /admin/health/circuits`).
+3. Create or revoke tenant **Virtual Keys** (`POST /admin/keys`, `DELETE /admin/keys/{id}`) with per-key monthly USD budgets and RPM limits.
+4. Filter **Audit Logs** and download compliance reports via **Export CSV** / **Export JSON** (`GET /admin/reports/export?format=csv|json`).
+
+## Load Testing (k6)
+
+Benchmark multi-tenant cache hits, PII redactions, cache misses, SSE streaming, and Kubernetes HPA autoscaling with [loadtest/k6_gateway.js](loadtest/k6_gateway.js):
+
+```bash
+# Run against local gateway (X-Tenant-ID mode)
+k6 run loadtest/k6_gateway.js
+
+# Run against Kubernetes Ingress/Service using a Virtual Key
+k6 run -e BASE_URL=http://localhost:8000 -e VIRTUAL_KEY=gw_live_... loadtest/k6_gateway.js
 ```

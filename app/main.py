@@ -5,11 +5,12 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from google.genai import errors as genai_errors
 from redis.asyncio import Redis, from_url
 from redis.exceptions import RedisError
@@ -92,6 +93,15 @@ async def health_check(
         primary_model=settings.primary_model,
         fallback_model=settings.fallback_model,
     )
+
+
+_DASHBOARD_PATH = Path(__file__).resolve().parent / "static" / "dashboard.html"
+
+
+@app.get("/dashboard", tags=["observability"], include_in_schema=False)
+async def dashboard() -> FileResponse:
+    """Serve the zero-build-step Control Plane & Observability Dashboard."""
+    return FileResponse(_DASHBOARD_PATH, media_type="text/html")
 
 
 @app.get("/metrics", tags=["observability"], include_in_schema=True)
