@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     otel_service_name: str = "llm-guardrail-gateway"
     otel_exporter_otlp_endpoint: str = ""
     otel_console_export: bool = False
+    database_url: str = "sqlite+aiosqlite:///./gateway.db"
+    admin_api_key: str = ""
 
 
 @lru_cache

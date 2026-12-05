@@ -60,6 +60,30 @@ class FakeRedis:
     async def expire(self, key: str, seconds: int) -> bool:  # noqa: ARG002
         return True
 
+    async def incrbyfloat(self, key: str, amount: float) -> float:
+        current = float(self.kv.get(key, "0"))
+        updated = current + amount
+        self.kv[key] = str(updated)
+        return updated
+
+    async def eval(
+        self,
+        script: str,  # noqa: ARG002
+        numkeys: int,  # noqa: ARG002
+        key: str,
+        increment_str: str,
+        budget_str: str,
+        ttl_str: str,  # noqa: ARG002
+    ) -> list[object]:
+        current = float(self.kv.get(key, "0"))
+        increment = float(increment_str)
+        budget = float(budget_str)
+        if (current + increment) > budget:
+            return [0, str(current)]
+        updated = current + increment
+        self.kv[key] = str(updated)
+        return [1, str(updated)]
+
     async def aclose(self) -> None:
         return None
 

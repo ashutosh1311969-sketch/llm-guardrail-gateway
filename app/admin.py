@@ -1,0 +1,149 @@
+"""Admin API router for virtual key management, audit logs, and FinOps reports."""
+
+import secrets
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+
+from app.config import Settings, get_settings
+from app.db import GovernanceDB
+from app.schemas import (
+    AuditLogEntry,
+    AuditLogListResponse,
+    CreateVirtualKeyRequest,
+    CreateVirtualKeyResponse,
+    SummaryReportResponse,
+    TenantSummaryReport,
+    VirtualKeyResponse,
+)
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+def get_db(request: Request) -> GovernanceDB:
+    """Dependency returning the shared GovernanceDB instance."""
+    return request.app.state.db
+
+
+def require_admin_key(
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> None:
+    """Verify the caller supplied a valid ADMIN_API_KEY."""
+    expected = settings.admin_api_key
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin API key is not configured.",
+        )
+
+    candidate = x_admin_key
+    if candidate is None and authorization and authorization.lower().startswith("bearer "):
+        candidate = authorization[7:].strip()
+
+    if not candidate or not secrets.compare_digest(candidate, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing admin API key.",
+        )
+
+
+@router.post(
+    "/keys",
+    response_model=CreateVirtualKeyResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin_key)],
+)
+async def create_key(
+    payload: CreateVirtualKeyRequest,
+    db: Annotated[GovernanceDB, Depends(get_db)],
+) -> CreateVirtualKeyResponse:
+    """Create a new virtual API key for a tenant."""
+    record, raw_key = await db.create_virtual_key(
+        tenant_id=payload.tenant_id,
+        monthly_budget_usd=payload.monthly_budget_usd,
+        rpm_limit=payload.rpm_limit,
+    )
+    return CreateVirtualKeyResponse(
+        id=record.id,
+        key_prefix=record.key_prefix,
+        tenant_id=record.tenant_id,
+        monthly_budget_usd=record.monthly_budget_usd,
+        rpm_limit=record.rpm_limit,
+        is_active=record.is_active,
+        created_at=record.created_at,
+        api_key=raw_key,
+    )
+
+
+@router.get(
+    "/keys",
+    response_model=list[VirtualKeyResponse],
+    dependencies=[Depends(require_admin_key)],
+)
+async def list_keys(
+    db: Annotated[GovernanceDB, Depends(get_db)],
+    tenant_id: str | None = None,
+) -> list[VirtualKeyResponse]:
+    """List virtual keys, optionally filtered by tenant_id."""
+    rows = await db.list_virtual_keys(tenant_id=tenant_id)
+    return [VirtualKeyResponse(**row) for row in rows]
+
+
+@router.delete(
+    "/keys/{key_id}",
+    dependencies=[Depends(require_admin_key)],
+)
+async def revoke_key(
+    key_id: str,
+    db: Annotated[GovernanceDB, Depends(get_db)],
+) -> dict[str, str]:
+    """Revoke (deactivate) a virtual API key by ID."""
+    revoked = await db.revoke_virtual_key(key_id)
+    if not revoked:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Virtual key '{key_id}' not found.",
+        )
+    return {"status": "revoked", "id": key_id}
+
+
+@router.get(
+    "/audit-logs",
+    response_model=AuditLogListResponse,
+    dependencies=[Depends(require_admin_key)],
+)
+async def get_audit_logs(
+    db: Annotated[GovernanceDB, Depends(get_db)],
+    tenant_id: str | None = None,
+    status_code: int | None = None,
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> AuditLogListResponse:
+    """List immutable audit log entries with pagination and optional filters."""
+    items, total = await db.list_audit_logs(
+        tenant_id=tenant_id,
+        status_code=status_code,
+        limit=limit,
+        offset=offset,
+    )
+    return AuditLogListResponse(
+        items=[AuditLogEntry(**item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/reports/summary",
+    response_model=SummaryReportResponse,
+    dependencies=[Depends(require_admin_key)],
+)
+async def get_summary_report(
+    db: Annotated[GovernanceDB, Depends(get_db)],
+) -> SummaryReportResponse:
+    """Return aggregated spend, cache savings, and PII redactions by tenant."""
+    rows = await db.get_summary_report()
+    return SummaryReportResponse(tenants=[TenantSummaryReport(**row) for row in rows])
