@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     otel_console_export: bool = False
     database_url: str = "sqlite+aiosqlite:///./gateway.db"
     admin_api_key: str = ""
+    circuit_failure_threshold: int = 3
+    circuit_recovery_timeout_seconds: int = 30
 
 
 @lru_cache

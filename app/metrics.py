@@ -1,7 +1,7 @@
 """Prometheus FinOps and guardrail metrics for the LLM Gateway."""
 
 from fastapi import Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 REQUESTS_TOTAL = Counter(
     "llm_gateway_requests_total",
@@ -31,6 +31,12 @@ RATE_LIMIT_EXCEEDED_TOTAL = Counter(
     "llm_gateway_rate_limit_exceeded_total",
     "Total number of requests rejected due to per-tenant rate limits.",
     labelnames=["tenant_id"],
+)
+
+CIRCUIT_STATE = Gauge(
+    "llm_gateway_circuit_state",
+    "Circuit breaker state per upstream model (0=closed, 1=half_open, 2=open).",
+    labelnames=["model"],
 )
 
 
@@ -72,6 +78,11 @@ def record_pii_redactions(tenant_id: str, counts: dict[str, int]) -> None:
 def record_rate_limit_exceeded(tenant_id: str) -> None:
     """Increment rate-limit exceeded counter for a tenant."""
     RATE_LIMIT_EXCEEDED_TOTAL.labels(tenant_id=tenant_id).inc()
+
+
+def set_circuit_state(model: str, state_code: int) -> None:
+    """Update the Prometheus circuit state gauge for a model (0=closed, 1=half_open, 2=open)."""
+    CIRCUIT_STATE.labels(model=model).set(state_code)
 
 
 def render_metrics() -> Response:

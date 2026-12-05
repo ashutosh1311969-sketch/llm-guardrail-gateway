@@ -3,13 +3,18 @@
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from redis.asyncio import Redis
 
+from app.circuit_breaker import CircuitBreaker
 from app.config import Settings, get_settings
 from app.db import GovernanceDB
+from app.deps import get_db, get_redis
 from app.schemas import (
     AuditLogEntry,
     AuditLogListResponse,
+    CircuitsHealthResponse,
+    CircuitStatusEntry,
     CreateVirtualKeyRequest,
     CreateVirtualKeyResponse,
     SummaryReportResponse,
@@ -18,11 +23,6 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"])
-
-
-def get_db(request: Request) -> GovernanceDB:
-    """Dependency returning the shared GovernanceDB instance."""
-    return request.app.state.db
 
 
 def require_admin_key(
@@ -147,3 +147,33 @@ async def get_summary_report(
     """Return aggregated spend, cache savings, and PII redactions by tenant."""
     rows = await db.get_summary_report()
     return SummaryReportResponse(tenants=[TenantSummaryReport(**row) for row in rows])
+
+
+@router.get(
+    "/health/circuits",
+    response_model=CircuitsHealthResponse,
+    dependencies=[Depends(require_admin_key)],
+)
+async def get_circuits_health(
+    settings: Annotated[Settings, Depends(get_settings)],
+    redis_client: Annotated[Redis, Depends(get_redis)],
+) -> CircuitsHealthResponse:
+    """Report current Circuit Breaker state for primary and fallback models."""
+    breaker = CircuitBreaker(
+        redis_client,
+        failure_threshold=settings.circuit_failure_threshold,
+        recovery_timeout_seconds=settings.circuit_recovery_timeout_seconds,
+    )
+    statuses = await breaker.get_all_statuses([settings.primary_model, settings.fallback_model])
+    return CircuitsHealthResponse(
+        circuits=[
+            CircuitStatusEntry(
+                model=s.model,
+                state=s.state,
+                state_code=s.state_code,
+                failures=s.failures,
+                opened_at=s.opened_at,
+            )
+            for s in statuses
+        ]
+    )

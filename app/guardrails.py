@@ -116,3 +116,54 @@ def redact_messages(messages: list[ChatMessage]) -> tuple[list[ChatMessage], boo
     """Return a redacted copy of chat messages and whether any PII was found."""
     redacted_messages, any_redacted, _ = redact_messages_with_counts(messages)
     return redacted_messages, any_redacted
+
+
+class StreamingPIIRedactor:
+    """Chunk-boundary-safe PII/secret redactor for SSE streaming responses."""
+
+    def __init__(self, holdback: int = 64) -> None:
+        self._holdback = max(16, holdback)
+        self._buf = ""
+        self.redacted = False
+        self.counts: dict[str, int] = {}
+
+    def _record(self, res: RedactionResult) -> None:
+        if res.redacted:
+            self.redacted = True
+            for pii_type, count in res.counts.items():
+                self.counts[pii_type] = self.counts.get(pii_type, 0) + count
+
+    def feed(self, chunk: str) -> str:
+        """Buffer incoming chunk and emit a boundary-safe redacted prefix."""
+        if not chunk:
+            return ""
+        self._buf += chunk
+        if len(self._buf) <= self._holdback:
+            return ""
+
+        split_idx = len(self._buf) - self._holdback
+        # Back up to whitespace so contiguous tokens (emails, keys) are never split.
+        ws_idx = max(
+            self._buf.rfind(" ", 0, split_idx + 1),
+            self._buf.rfind("\n", 0, split_idx + 1),
+            self._buf.rfind("\t", 0, split_idx + 1),
+        )
+        if ws_idx >= 0:
+            split_idx = ws_idx + 1
+        elif len(self._buf) < self._holdback * 4:
+            return ""
+
+        head = self._buf[:split_idx]
+        self._buf = self._buf[split_idx:]
+        res = redact_text(head)
+        self._record(res)
+        return res.text
+
+    def flush(self) -> str:
+        """Redact and return any remaining buffered text at end of stream."""
+        if not self._buf:
+            return ""
+        res = redact_text(self._buf)
+        self._buf = ""
+        self._record(res)
+        return res.text

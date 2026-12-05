@@ -25,6 +25,7 @@ class ChatCompletionRequest(BaseModel):
     )
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1)
+    stream: bool = Field(default=False, description="Enable OpenAI-compatible SSE streaming.")
 
 
 class ChatCompletionResponse(BaseModel):
@@ -36,6 +37,7 @@ class ChatCompletionResponse(BaseModel):
     pii_redacted: bool
     latency_ms: float
     estimated_cost_usd: float
+    failover_used: bool = False
 
 
 class HealthResponse(BaseModel):
@@ -87,6 +89,7 @@ class AuditLogEntry(BaseModel):
     latency_ms: float
     estimated_cost_usd: float
     status_code: int
+    failover_used: bool = False
 
 
 class AuditLogListResponse(BaseModel):
@@ -113,3 +116,19 @@ class SummaryReportResponse(BaseModel):
     """Aggregated FinOps and guardrail report across all tenants."""
 
     tenants: list[TenantSummaryReport]
+
+
+class CircuitStatusEntry(BaseModel):
+    """Circuit breaker status for a single upstream model."""
+
+    model: str
+    state: Literal["closed", "half_open", "open"]
+    state_code: int
+    failures: int
+    opened_at: float | None = None
+
+
+class CircuitsHealthResponse(BaseModel):
+    """Response for GET /admin/health/circuits."""
+
+    circuits: list[CircuitStatusEntry]

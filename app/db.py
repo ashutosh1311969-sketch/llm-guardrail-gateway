@@ -1,5 +1,6 @@
 """Async SQLite store for virtual API keys and governance audit logs."""
 
+import contextlib
 import hashlib
 import json
 import secrets
@@ -102,13 +103,18 @@ class GovernanceDB:
                 pii_types TEXT NOT NULL,
                 latency_ms REAL NOT NULL,
                 estimated_cost_usd REAL NOT NULL,
-                status_code INTEGER NOT NULL
+                status_code INTEGER NOT NULL,
+                failover_used INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_ts
                 ON audit_logs (tenant_id, timestamp DESC);
             """
         )
+        with contextlib.suppress(aiosqlite.OperationalError):
+            await conn.execute(
+                "ALTER TABLE audit_logs ADD COLUMN failover_used INTEGER NOT NULL DEFAULT 0"
+            )
         await conn.commit()
 
     async def create_virtual_key(
@@ -234,6 +240,7 @@ class GovernanceDB:
         latency_ms: float,
         estimated_cost_usd: float,
         status_code: int,
+        failover_used: bool = False,
     ) -> str:
         """Persist an immutable audit log entry for a gateway request."""
         conn = self._require_conn()
@@ -245,8 +252,8 @@ class GovernanceDB:
             INSERT INTO audit_logs (
                 id, timestamp, tenant_id, key_prefix, model,
                 cache_hit, pii_redacted, pii_types,
-                latency_ms, estimated_cost_usd, status_code
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                latency_ms, estimated_cost_usd, status_code, failover_used
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 log_id,
@@ -260,6 +267,7 @@ class GovernanceDB:
                 latency_ms,
                 estimated_cost_usd,
                 status_code,
+                int(failover_used),
             ),
         )
         await conn.commit()
@@ -298,7 +306,7 @@ class GovernanceDB:
             f"""
             SELECT id, timestamp, tenant_id, key_prefix, model,
                    cache_hit, pii_redacted, pii_types,
-                   latency_ms, estimated_cost_usd, status_code
+                   latency_ms, estimated_cost_usd, status_code, failover_used
             FROM audit_logs
             {where_sql}
             ORDER BY timestamp DESC
@@ -321,6 +329,7 @@ class GovernanceDB:
                 "latency_ms": float(row["latency_ms"]),
                 "estimated_cost_usd": float(row["estimated_cost_usd"]),
                 "status_code": int(row["status_code"]),
+                "failover_used": bool(row["failover_used"]),
             }
             for row in rows
         ]
