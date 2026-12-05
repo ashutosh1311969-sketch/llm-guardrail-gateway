@@ -1,0 +1,6 @@
+apiVersion: v2
+name: llm-gateway
+description: Enterprise LLM Gateway & Guardrail Proxy with Redis caching, Prometheus FinOps metrics, and OpenTelemetry tracing
+type: application
+version: 0.2.0
+appVersion: "0.2.0"

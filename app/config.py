@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     rate_limit_per_min: int = 20
     cache_ttl_seconds: int = 300
+    otel_service_name: str = "llm-guardrail-gateway"
+    otel_exporter_otlp_endpoint: str = ""
+    otel_console_export: bool = False
 
 
 @lru_cache

@@ -1,8 +1,26 @@
-# Enterprise LLM Gateway & Guardrail Proxy (Milestone 1)
+# Enterprise LLM Gateway & Guardrail Proxy
 
-Production-grade OpenAI-compatible LLM gateway built with **Python 3.12**, **FastAPI**, **Google Gemini (`google-genai`)**, and **Redis**.
+[![CI](https://github.com/ashutosh1311969-sketch/llm-guardrail-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/ashutosh1311969-sketch/llm-guardrail-gateway/actions/workflows/ci.yml)
+
+Production-grade OpenAI-compatible LLM gateway built with **Python 3.12**, **FastAPI**, **Google Gemini (`google-genai`)**, **Redis**, **Prometheus**, **OpenTelemetry**, and **Kubernetes/Helm**.
 
 ## Architecture
+
+```mermaid
+flowchart LR
+    Client["Client (X-Tenant-ID)"] --> Gateway["FastAPI Gateway (:8000)"]
+    Gateway --> RateLimit["Redis Sliding-Window Rate Limiter"]
+    RateLimit -- "429 Too Many Requests" --> Client
+    RateLimit -- "Allowed" --> Guardrail["PII & Secret Redaction Guardrail"]
+    Guardrail --> Cache["Redis SHA-256 Response Cache"]
+    Cache -- "Cache Hit (0 USD)" --> Client
+    Cache -- "Cache Miss" --> Gemini["Google Gemini (Primary -> Fallback)"]
+    Gemini --> Gateway
+    Gateway --> Metrics["GET /metrics (Prometheus)"]
+    Gateway --> OTel["OpenTelemetry OTLP Traces"]
+```
+
+### Core Capabilities
 
 1. **Per-Tenant Rate Limiting (`app/cache.py`)**: Sliding-window rate limiter in Redis (`ZSET`) keyed by `X-Tenant-ID`. Returns `429 Too Many Requests` with a `Retry-After` header when exceeded.
 2. **PII & Secret Redaction Guardrail (`app/guardrails.py`)**: Scans outbound messages before any prompt leaves the gateway and replaces sensitive patterns with `[REDACTED_<TYPE>]`:
@@ -14,12 +32,22 @@ Production-grade OpenAI-compatible LLM gateway built with **Python 3.12**, **Fas
    - Generic Bearer tokens (`[REDACTED_BEARER_TOKEN]`)
 3. **Response Caching (`app/cache.py`)**: Deterministic SHA-256 cache key over `(model, redacted_messages)` stored in Redis with configurable `CACHE_TTL_SECONDS` (default `300s`).
 4. **Gemini Provider & Automatic Fallback (`app/llm.py`)**: Calls `PRIMARY_MODEL` (`gemini-2.5-flash`) via `google-genai` async client and automatically fails over to `FALLBACK_MODEL` (`gemini-2.5-flash-lite`) on `429` or `5xx` errors.
-5. **Telemetry Response (`app/schemas.py`)**: Returns `content`, `model_used`, `cache_hit`, `pii_redacted`, `latency_ms`, and `estimated_cost_usd`.
+5. **Prometheus FinOps & Guardrail Metrics (`app/metrics.py` + `GET /metrics`)**: Exposes per-tenant request volume, PII redactions, estimated USD spend, latency histograms, and rate-limit rejections.
+6. **OpenTelemetry Distributed Tracing (`app/telemetry.py`)**: Instruments FastAPI and traces each request across `guardrail.redact_pii`, `cache.lookup`, and `llm.generate`, exporting via OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured.
+
+## FinOps & Guardrail Metrics
+
+| Metric Name | Type | Labels | Description |
+| :--- | :--- | :--- | :--- |
+| `llm_gateway_requests_total` | Counter | `tenant_id`, `model`, `cache_hit`, `status` | Total requests processed by the gateway |
+| `llm_gateway_pii_redactions_total` | Counter | `tenant_id`, `pii_type` | PII and secret items redacted from outbound prompts |
+| `llm_gateway_estimated_cost_usd_total` | Counter | `tenant_id`, `model` | Cumulative estimated upstream LLM cost in USD |
+| `llm_gateway_request_latency_seconds` | Histogram | `model`, `cache_hit` | End-to-end gateway request latency in seconds |
+| `llm_gateway_rate_limit_exceeded_total` | Counter | `tenant_id` | Requests rejected by per-tenant rate limiting |
 
 ## Local Setup
 
 ```bash
-cd llm-gateway
 cp .env.example .env
 # Set GEMINI_API_KEY in .env
 
@@ -37,8 +65,32 @@ uv pip install -e ".[dev]"
 ## Docker Compose
 
 ```bash
-cd llm-gateway
 GEMINI_API_KEY=your-key docker-compose up --build
+```
+
+## Kubernetes & Helm Deployment
+
+The chart under `helm/llm-gateway/` deploys:
+- Gateway `Deployment` (non-root user `10001`, read-only root filesystem, liveness/readiness probes on `/health`, resource requests/limits)
+- `Secret` for `GEMINI_API_KEY` (or reference an existing secret via `secrets.existingSecret`)
+- `HorizontalPodAutoscaler` (`2`–`6` replicas targeting `70%` CPU utilization)
+- `redis:7-alpine` `Deployment` and `Service`
+- `ServiceMonitor` and Prometheus scrape annotations for `GET /metrics`
+
+```bash
+# Lint the chart
+helm lint helm/llm-gateway
+
+# Install or upgrade release
+helm upgrade --install llm-gateway ./helm/llm-gateway \
+  --namespace llm-gateway --create-namespace \
+  --set secrets.geminiApiKey="your-gemini-api-key"
+
+# Optional: enable OpenTelemetry OTLP export
+helm upgrade --install llm-gateway ./helm/llm-gateway \
+  --namespace llm-gateway \
+  --set secrets.geminiApiKey="your-gemini-api-key" \
+  --set config.otelExporterOtlpEndpoint="http://otel-collector.monitoring:4318/v1/traces"
 ```
 
 ## Example Request
@@ -51,4 +103,7 @@ curl -X POST http://localhost:8000/v1/chat/completions \
     "model": "gemini-2.5-flash",
     "messages": [{"role": "user", "content": "Email alice@example.com about pod status"}]
   }'
+
+# Scrape Prometheus metrics
+curl http://localhost:8000/metrics
 ```

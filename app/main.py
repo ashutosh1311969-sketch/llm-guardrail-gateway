@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from google.genai import errors as genai_errors
 from redis.asyncio import Redis, from_url
@@ -19,24 +19,34 @@ from app.cache import (
     set_cached_response,
 )
 from app.config import Settings, get_settings
-from app.guardrails import redact_messages
+from app.guardrails import redact_messages_with_counts
 from app.llm import GeminiGatewayClient
+from app.metrics import (
+    record_pii_redactions,
+    record_rate_limit_exceeded,
+    record_request,
+    render_metrics,
+)
 from app.schemas import ChatCompletionRequest, ChatCompletionResponse, HealthResponse
+from app.telemetry import configure_telemetry, get_tracer
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize and tear down shared Redis and Gemini clients."""
+    """Initialize and tear down shared Redis, Gemini, and telemetry providers."""
     settings = get_settings()
+    tracer_provider = configure_telemetry(app, settings)
     redis_client: Redis = from_url(settings.redis_url, decode_responses=True)
     app.state.redis = redis_client
     app.state.llm_client = GeminiGatewayClient(settings=settings)
+    app.state.tracer_provider = tracer_provider
     try:
         yield
     finally:
         await redis_client.aclose()
+        tracer_provider.force_flush()
 
 
 app = FastAPI(
@@ -78,6 +88,12 @@ async def health_check(
     )
 
 
+@app.get("/metrics", tags=["observability"], include_in_schema=True)
+async def metrics() -> Response:
+    """Expose Prometheus FinOps and guardrail metrics."""
+    return render_metrics()
+
+
 @app.post(
     "/v1/chat/completions",
     response_model=ChatCompletionResponse,
@@ -92,6 +108,8 @@ async def chat_completions(
 ) -> ChatCompletionResponse | JSONResponse:
     """Proxy chat completions with rate limiting, PII redaction, caching, and fallback."""
     start_ns = time.perf_counter_ns()
+    tracer = get_tracer()
+    target_model = payload.model or settings.primary_model
 
     allowed, retry_after = await check_rate_limit(
         redis_client=redis_client,
@@ -99,41 +117,84 @@ async def chat_completions(
         limit_per_min=settings.rate_limit_per_min,
     )
     if not allowed:
+        latency_s = (time.perf_counter_ns() - start_ns) / 1_000_000_000
+        record_rate_limit_exceeded(x_tenant_id)
+        record_request(
+            tenant_id=x_tenant_id,
+            model=target_model,
+            cache_hit=False,
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+            latency_seconds=latency_s,
+        )
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             content={"detail": f"Rate limit exceeded for tenant '{x_tenant_id}'."},
             headers={"Retry-After": str(retry_after)},
         )
 
-    target_model = payload.model or settings.primary_model
-    redacted_messages, pii_redacted = redact_messages(payload.messages)
+    with tracer.start_as_current_span("guardrail.redact_pii") as span:
+        redacted_messages, pii_redacted, pii_counts = redact_messages_with_counts(payload.messages)
+        span.set_attribute("tenant.id", x_tenant_id)
+        span.set_attribute("pii.redacted", pii_redacted)
+        if pii_counts:
+            record_pii_redactions(x_tenant_id, pii_counts)
+
     cache_key = build_cache_key(target_model, redacted_messages)
 
-    cached = await get_cached_response(redis_client, cache_key)
+    with tracer.start_as_current_span("cache.lookup") as span:
+        span.set_attribute("tenant.id", x_tenant_id)
+        span.set_attribute("model.target", target_model)
+        cached = await get_cached_response(redis_client, cache_key)
+        span.set_attribute("cache.hit", cached is not None)
+
     if cached is not None:
-        latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
+        elapsed_ns = time.perf_counter_ns() - start_ns
+        latency_ms = round(elapsed_ns / 1_000_000, 2)
+        cached_model = str(cached["model_used"])
+        record_request(
+            tenant_id=x_tenant_id,
+            model=cached_model,
+            cache_hit=True,
+            status=status.HTTP_200_OK,
+            latency_seconds=elapsed_ns / 1_000_000_000,
+            estimated_cost_usd=0.0,
+        )
         return ChatCompletionResponse(
             content=str(cached["content"]),
-            model_used=str(cached["model_used"]),
+            model_used=cached_model,
             cache_hit=True,
             pii_redacted=pii_redacted,
             latency_ms=latency_ms,
             estimated_cost_usd=0.0,
         )
 
-    try:
-        result = await llm_client.generate(
-            model=target_model,
-            messages=redacted_messages,
-            temperature=payload.temperature,
-            max_tokens=payload.max_tokens,
-        )
-    except genai_errors.APIError as exc:
-        logger.error("Gemini API error: status=%s message=%s", exc.code, exc.message)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Upstream LLM provider error (status={exc.code}).",
-        ) from exc
+    with tracer.start_as_current_span("llm.generate") as span:
+        span.set_attribute("tenant.id", x_tenant_id)
+        span.set_attribute("llm.model_requested", target_model)
+        try:
+            result = await llm_client.generate(
+                model=target_model,
+                messages=redacted_messages,
+                temperature=payload.temperature,
+                max_tokens=payload.max_tokens,
+            )
+        except genai_errors.APIError as exc:
+            span.record_exception(exc)
+            logger.error("Gemini API error: status=%s message=%s", exc.code, exc.message)
+            record_request(
+                tenant_id=x_tenant_id,
+                model=target_model,
+                cache_hit=False,
+                status=status.HTTP_502_BAD_GATEWAY,
+                latency_seconds=(time.perf_counter_ns() - start_ns) / 1_000_000_000,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Upstream LLM provider error (status={exc.code}).",
+            ) from exc
+
+        span.set_attribute("llm.model_used", result.model_used)
+        span.set_attribute("llm.estimated_cost_usd", result.estimated_cost_usd)
 
     await set_cached_response(
         redis_client=redis_client,
@@ -146,7 +207,16 @@ async def chat_completions(
         ttl_seconds=settings.cache_ttl_seconds,
     )
 
-    latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
+    elapsed_ns = time.perf_counter_ns() - start_ns
+    latency_ms = round(elapsed_ns / 1_000_000, 2)
+    record_request(
+        tenant_id=x_tenant_id,
+        model=result.model_used,
+        cache_hit=False,
+        status=status.HTTP_200_OK,
+        latency_seconds=elapsed_ns / 1_000_000_000,
+        estimated_cost_usd=result.estimated_cost_usd,
+    )
     return ChatCompletionResponse(
         content=result.content,
         model_used=result.model_used,
