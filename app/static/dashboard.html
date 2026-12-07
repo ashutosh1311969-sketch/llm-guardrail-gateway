@@ -3,203 +3,513 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LLM Guardrail Gateway — Control Plane</title>
+  <title>Enterprise LLM Guardrail Gateway — Control Plane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+            mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+          },
+        },
+      },
+    };
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #fafafa;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
-  <!-- Top Admin Auth Bar -->
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="h-9 w-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white">LG</div>
-        <div>
-          <h1 class="text-lg font-semibold tracking-tight">Enterprise LLM Guardrail Gateway</h1>
-          <p class="text-xs text-slate-400">FinOps, Governance, Circuit Breakers &amp; Compliance Control Plane</p>
+<body class="bg-[#09090b] text-zinc-100 min-h-screen font-sans antialiased flex">
+  <!-- Persistent Left Sidebar -->
+  <aside class="w-60 shrink-0 border-r border-[#27272a] bg-[#09090b] flex flex-col justify-between hidden md:flex">
+    <div>
+      <div class="h-14 px-4 border-b border-[#27272a] flex items-center gap-2.5">
+        <div class="h-6 w-6 rounded border border-[#27272a] bg-[#111113] flex items-center justify-center">
+          <svg class="w-3.5 h-3.5 text-zinc-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L2 7l10 5 10-5-10-5z" />
+            <path d="M2 17l10 5 10-5" />
+            <path d="M2 12l10 5 10-5" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-semibold tracking-tight text-zinc-100 truncate">LLM Gateway</div>
+          <div class="text-[10px] text-zinc-500 font-mono truncate">control-plane</div>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+
+      <nav class="p-2.5 space-y-0.5" aria-label="Sidebar Navigation">
+        <button data-nav="overview" onclick="switchView('overview')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-100 bg-[#18181b]">
+          <svg class="w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+          Overview
+        </button>
+        <button data-nav="keys" onclick="switchView('keys')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-400 hover:text-zinc-200 hover:bg-[#18181b]">
+          <svg class="w-4 h-4 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+          </svg>
+          Virtual Keys
+        </button>
+        <button data-nav="logs" onclick="switchView('logs')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-400 hover:text-zinc-200 hover:bg-[#18181b]">
+          <svg class="w-4 h-4 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          Audit Logs
+        </button>
+        <button data-nav="circuits" onclick="switchView('circuits')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-400 hover:text-zinc-200 hover:bg-[#18181b]">
+          <svg class="w-4 h-4 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+          Circuit Breakers
+        </button>
+      </nav>
+    </div>
+
+    <div class="p-3 border-t border-[#27272a] text-[11px] text-zinc-500 space-y-1">
+      <div class="flex items-center justify-between">
+        <span>Metrics</span>
+        <a href="/metrics" target="_blank" class="font-mono text-zinc-400 hover:text-zinc-200">/metrics</a>
+      </div>
+      <div class="flex items-center justify-between">
+        <span>Health</span>
+        <a href="/health" target="_blank" class="font-mono text-zinc-400 hover:text-zinc-200">/health</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 min-w-0 flex flex-col">
+    <!-- Top Utility Bar -->
+    <header class="h-14 border-b border-[#27272a] bg-[#09090b]/95 backdrop-blur sticky top-0 z-20 px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="text-sm font-medium text-zinc-100 truncate">Enterprise LLM Guardrail Gateway</span>
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[#27272a] bg-[#111113] text-[11px] text-zinc-400">
+          <span id="connDot" class="h-1.5 w-1.5 rounded-full bg-zinc-500"></span>
+          <span id="authStatus">Disconnected</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Mobile Nav Select -->
+        <select onchange="switchView(this.value)" class="md:hidden bg-[#111113] border border-[#27272a] rounded-md px-2 py-1 text-xs text-zinc-200">
+          <option value="overview">Overview</option>
+          <option value="keys">Virtual Keys</option>
+          <option value="logs">Audit Logs</option>
+          <option value="circuits">Circuit Breakers</option>
+        </select>
+
+        <!-- Auto-Refresh Selector -->
+        <div class="hidden sm:flex items-center border border-[#27272a] rounded-md bg-[#111113] px-2 py-1 gap-1.5">
+          <span class="text-[11px] text-zinc-500">Auto</span>
+          <select id="autoRefreshSelect" onchange="setAutoRefresh(this.value)" class="bg-transparent text-xs font-mono text-zinc-200 focus:outline-none cursor-pointer">
+            <option value="0" class="bg-[#111113]">Off</option>
+            <option value="10000" class="bg-[#111113]">10s</option>
+            <option value="30000" class="bg-[#111113]">30s</option>
+          </select>
+        </div>
+
+        <button onclick="refreshAll()" class="inline-flex items-center gap-1.5 bg-[#111113] hover:bg-[#18181b] border border-[#27272a] text-zinc-200 text-xs font-medium px-2.5 py-1.5 rounded-md transition">
+          <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
+          Refresh
+        </button>
+
+        <button onclick="openAuthModal()" title="Configure Admin API Key" class="inline-flex items-center gap-1.5 bg-[#111113] hover:bg-[#18181b] border border-[#27272a] text-zinc-200 text-xs font-medium px-2.5 py-1.5 rounded-md transition">
+          <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+          </svg>
+          <span class="hidden sm:inline">API Key</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto space-y-6">
+      <!-- Inline Error Banner -->
+      <div id="errorBanner" class="hidden rounded-md border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300 flex items-center justify-between">
+        <span id="errorText"></span>
+        <button onclick="showError('')" class="text-rose-400 hover:text-rose-200 ml-4">Dismiss</button>
+      </div>
+
+      <!-- OVERVIEW + KPIs -->
+      <section id="section-overview" class="space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Total Requests</div>
+            <div id="kpiRequests" class="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-zinc-100">0</div>
+            <div class="mt-2 text-[11px] text-zinc-500">Across all active tenants</div>
+          </div>
+
+          <div class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Total Spend (USD)</div>
+            <div id="kpiSpend" class="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-zinc-100">$0.0000</div>
+            <div class="mt-2 text-[11px] text-zinc-500">Estimated upstream cost</div>
+          </div>
+
+          <div class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Cache Hit Rate</span>
+              <span id="kpiSavings" class="text-[11px] font-mono tabular-nums text-emerald-400">+$0.0000 saved</span>
+            </div>
+            <div id="kpiCacheRate" class="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-emerald-400">0.0%</div>
+            <div class="mt-2.5 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+              <div id="kpiCacheBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">PII Redactions</div>
+            <div id="kpiPii" class="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-amber-400">0</div>
+            <div class="mt-2 text-[11px] text-zinc-500">Secrets &amp; PII scrubbed outbound</div>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-xs font-medium uppercase tracking-wider text-zinc-400">Spend by Tenant (USD)</h2>
+              <span class="text-[11px] font-mono text-zinc-500">/admin/reports/summary</span>
+            </div>
+            <div class="h-56">
+              <canvas id="spendChart"></canvas>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-xs font-medium uppercase tracking-wider text-zinc-400">Cache Hit vs. Miss</h2>
+              <span class="text-[11px] font-mono text-zinc-500">Redis</span>
+            </div>
+            <div class="h-56 flex items-center justify-center">
+              <canvas id="cacheChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CIRCUIT BREAKERS -->
+      <section id="section-circuits" class="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-medium uppercase tracking-wider text-zinc-400">Upstream Circuit Breakers</h2>
+          <span class="text-[11px] font-mono text-zinc-500">GET /admin/health/circuits</span>
+        </div>
+        <div id="circuitBadges" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs text-zinc-500">
+          Authenticate to inspect circuit breaker states.
+        </div>
+      </section>
+
+      <!-- VIRTUAL KEYS -->
+      <section id="section-keys" class="rounded-lg border border-[#27272a] bg-[#111113] overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#27272a] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-medium uppercase tracking-wider text-zinc-300">Virtual Keys</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">Per-tenant API keys with atomic Redis monthly budgets &amp; RPM limits</p>
+          </div>
+          <button onclick="openCreateKeyModal()" class="inline-flex items-center gap-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium px-3 py-1.5 rounded-md transition self-start sm:self-auto">
+            + Create Virtual Key
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-[#27272a] bg-[#09090b]/40">
+              <tr>
+                <th class="py-2.5 px-4 font-medium">Prefix</th>
+                <th class="py-2.5 px-4 font-medium">Tenant</th>
+                <th class="py-2.5 px-4 font-medium">Monthly Budget</th>
+                <th class="py-2.5 px-4 font-medium">RPM Limit</th>
+                <th class="py-2.5 px-4 font-medium">Status</th>
+                <th class="py-2.5 px-4 font-medium text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="keysTableBody" class="divide-y divide-[#27272a]/70 text-zinc-300">
+              <tr><td colspan="6" class="py-6 px-4 text-center text-zinc-500">Authenticate to load virtual keys.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AUDIT LOGS -->
+      <section id="section-logs" class="rounded-lg border border-[#27272a] bg-[#111113] overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#27272a] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h2 class="text-xs font-medium uppercase tracking-wider text-zinc-300">Audit Logs &amp; FinOps Export</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">Immutable request ledger with client-side filtering and compliance export</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              id="searchLogs"
+              oninput="renderAuditRows()"
+              placeholder="Search tenant or model..."
+              class="bg-[#09090b] border border-[#27272a] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 w-44"
+            />
+            <select id="filterCache" onchange="renderAuditRows()" class="bg-[#09090b] border border-[#27272a] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none">
+              <option value="">Cache: All</option>
+              <option value="hit">Cache: Hit</option>
+              <option value="miss">Cache: Miss</option>
+            </select>
+            <select id="filterPii" onchange="renderAuditRows()" class="bg-[#09090b] border border-[#27272a] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none">
+              <option value="">PII: All</option>
+              <option value="redacted">PII: Redacted</option>
+              <option value="clean">PII: Clean</option>
+            </select>
+            <select id="filterStatus" onchange="loadAuditLogs()" class="bg-[#09090b] border border-[#27272a] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none">
+              <option value="">Status: All</option>
+              <option value="200">200 OK</option>
+              <option value="402">402 Budget</option>
+              <option value="429">429 Rate Limit</option>
+              <option value="502">502 Upstream</option>
+            </select>
+            <button onclick="exportReport('csv')" class="bg-[#18181b] hover:bg-zinc-800 border border-[#27272a] text-zinc-200 text-xs font-medium px-2.5 py-1.5 rounded-md transition">
+              Export CSV
+            </button>
+            <button onclick="exportReport('json')" class="bg-[#18181b] hover:bg-zinc-800 border border-[#27272a] text-zinc-200 text-xs font-medium px-2.5 py-1.5 rounded-md transition">
+              Export JSON
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 z-10 text-[11px] uppercase tracking-wider text-zinc-500 border-b border-[#27272a] bg-[#111113]">
+              <tr>
+                <th class="py-2.5 px-4 font-medium">Timestamp</th>
+                <th class="py-2.5 px-3 font-medium">Tenant</th>
+                <th class="py-2.5 px-3 font-medium">Model</th>
+                <th class="py-2.5 px-3 font-medium">Status</th>
+                <th class="py-2.5 px-3 font-medium">Cache</th>
+                <th class="py-2.5 px-3 font-medium">Failover</th>
+                <th class="py-2.5 px-3 font-medium">PII</th>
+                <th class="py-2.5 px-3 font-medium text-right">Latency</th>
+                <th class="py-2.5 px-4 font-medium text-right">Cost (USD)</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody" class="divide-y divide-[#27272a]/70 text-zinc-300">
+              <tr><td colspan="9" class="py-6 px-4 text-center text-zinc-500">Authenticate to load audit logs.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Admin API Key Modal -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-lg border border-[#27272a] bg-[#111113] p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-zinc-100">Admin API Key Authentication</h3>
+        <button onclick="closeAuthModal()" class="text-zinc-500 hover:text-zinc-300 text-xs">Close</button>
+      </div>
+      <p class="text-xs text-zinc-400">Enter your <code class="font-mono text-zinc-200">ADMIN_API_KEY</code> to access <code class="font-mono text-zinc-200">/admin/*</code> endpoints. Stored in <code class="font-mono text-zinc-200">sessionStorage</code> for this tab only.</p>
+      <form onsubmit="submitAuthModal(event)" class="space-y-3">
         <input
           id="adminKeyInput"
           type="password"
-          placeholder="Enter ADMIN_API_KEY"
-          class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-56"
+          required
+          placeholder="dev-admin-key"
+          class="w-full bg-[#09090b] border border-[#27272a] rounded-md px-3 py-2 text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500"
         />
-        <button
-          onclick="saveAdminKey()"
-          class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-3.5 py-1.5 rounded-lg transition"
-        >
-          Authenticate
-        </button>
-        <button
-          onclick="refreshAll()"
-          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm px-3 py-1.5 rounded-lg transition"
-        >
-          Refresh
-        </button>
-        <span id="authStatus" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">Not authenticated</span>
-      </div>
+        <div class="flex items-center justify-between pt-1">
+          <button type="button" onclick="clearAdminKey()" class="text-xs text-zinc-500 hover:text-zinc-300">Clear Key</button>
+          <button type="submit" class="bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium px-3.5 py-1.5 rounded-md transition">
+            Connect
+          </button>
+        </div>
+      </form>
     </div>
-  </header>
+  </div>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-    <!-- Error Banner -->
-    <div id="errorBanner" class="hidden rounded-lg border border-rose-700 bg-rose-950/60 px-4 py-3 text-sm text-rose-200"></div>
+  <!-- Create Virtual Key Modal -->
+  <div id="createKeyModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-lg border border-[#27272a] bg-[#111113] p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-zinc-100">Create Tenant Virtual Key</h3>
+        <button onclick="closeCreateKeyModal()" class="text-zinc-500 hover:text-zinc-300 text-xs">Close</button>
+      </div>
 
-    <!-- Live KPI Cards -->
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total Requests</p>
-        <p id="kpiRequests" class="mt-2 text-3xl font-bold text-white">0</p>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Total Spend (USD)</p>
-        <p id="kpiSpend" class="mt-2 text-3xl font-bold text-emerald-400">$0.0000</p>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Cache Hit Rate &amp; Savings</p>
-        <p id="kpiCache" class="mt-2 text-2xl font-bold text-sky-400">0% ($0.0000)</p>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">PII Redactions Blocked</p>
-        <p id="kpiPii" class="mt-2 text-3xl font-bold text-amber-400">0</p>
-      </div>
-    </section>
-
-    <!-- Circuit Breaker Health Badges -->
-    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Upstream Model Circuit Breakers</h2>
-        <span class="text-xs text-slate-500">GET /admin/health/circuits</span>
-      </div>
-      <div id="circuitBadges" class="flex flex-wrap gap-3 text-sm text-slate-400">
-        Authenticate to view circuit breaker states.
-      </div>
-    </section>
-
-    <!-- Charts -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Spend by Tenant (USD)</h2>
-        <div class="h-64">
-          <canvas id="spendChart"></canvas>
+      <form id="createKeyForm" onsubmit="createVirtualKey(event)" class="space-y-3">
+        <div>
+          <label class="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">Tenant ID</label>
+          <input id="vkTenant" required placeholder="e.g. acme-corp" class="w-full bg-[#09090b] border border-[#27272a] rounded-md px-3 py-2 text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500" />
         </div>
-      </div>
-      <div class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Cache Hit vs. Miss Ratio</h2>
-        <div class="h-64 flex items-center justify-center">
-          <canvas id="cacheChart"></canvas>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">Monthly Budget (USD)</label>
+            <input id="vkBudget" required type="number" step="0.01" min="0.01" value="10.00" class="w-full bg-[#09090b] border border-[#27272a] rounded-md px-3 py-2 text-xs font-mono tabular-nums text-zinc-100 focus:outline-none focus:border-zinc-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">RPM Limit</label>
+            <input id="vkRpm" required type="number" min="1" value="60" class="w-full bg-[#09090b] border border-[#27272a] rounded-md px-3 py-2 text-xs font-mono tabular-nums text-zinc-100 focus:outline-none focus:border-zinc-500" />
+          </div>
         </div>
-      </div>
-    </section>
-
-    <!-- Virtual Key Management -->
-    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Virtual Key Management</h2>
-        <span class="text-xs text-slate-500">/admin/keys</span>
-      </div>
-
-      <form onsubmit="createVirtualKey(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <input id="vkTenant" required placeholder="Tenant ID (e.g. acme)" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-        <input id="vkBudget" required type="number" step="0.01" min="0.01" value="10.00" placeholder="Monthly Budget USD" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-        <input id="vkRpm" required type="number" min="1" value="60" placeholder="RPM Limit" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">
-          Create Virtual Key
-        </button>
+        <div class="flex justify-end pt-1">
+          <button type="submit" class="bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium px-3.5 py-1.5 rounded-md transition">
+            Generate Key
+          </button>
+        </div>
       </form>
 
-      <!-- One-time raw key banner -->
-      <div id="newKeyBanner" class="hidden rounded-lg border border-emerald-700 bg-emerald-950/60 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div class="text-xs text-emerald-200">
-          <span class="font-semibold">New Virtual Key (copy now — shown once):</span>
-          <code id="newKeyValue" class="ml-2 bg-slate-900 px-2 py-1 rounded text-emerald-300 font-mono"></code>
-        </div>
-        <button onclick="copyNewKey()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3 py-1.5 rounded">Copy Key</button>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-2 pr-4">Prefix</th>
-              <th class="py-2 pr-4">Tenant</th>
-              <th class="py-2 pr-4">Monthly Budget</th>
-              <th class="py-2 pr-4">RPM</th>
-              <th class="py-2 pr-4">Status</th>
-              <th class="py-2">Action</th>
-            </tr>
-          </thead>
-          <tbody id="keysTableBody" class="divide-y divide-slate-800/70 text-slate-300"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Audit Logs & Report Export -->
-    <section class="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Audit Logs &amp; FinOps Export</h2>
-        <div class="flex flex-wrap items-center gap-2">
-          <input id="filterTenant" placeholder="Filter tenant_id" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs" />
-          <select id="filterStatus" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
-            <option value="">All Statuses</option>
-            <option value="200">200 OK</option>
-            <option value="402">402 Budget Exceeded</option>
-            <option value="429">429 Rate Limited</option>
-            <option value="502">502 Upstream Error</option>
-          </select>
-          <button onclick="loadAuditLogs()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs px-3 py-1.5 rounded-lg">Apply</button>
-          <button onclick="exportReport('csv')" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg">Export CSV</button>
-          <button onclick="exportReport('json')" class="bg-sky-700 hover:bg-sky-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg">Export JSON</button>
+      <!-- One-Time Raw Key Copy Box -->
+      <div id="newKeyBanner" class="hidden rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-2">
+        <div class="text-[11px] font-medium text-emerald-300">Virtual key created (copy now — shown once):</div>
+        <div class="flex items-center gap-2">
+          <code id="newKeyValue" class="flex-1 bg-[#09090b] border border-[#27272a] px-2.5 py-1.5 rounded text-xs font-mono text-emerald-300 truncate"></code>
+          <button type="button" onclick="copyNewKey()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium px-2.5 py-1.5 rounded transition shrink-0">Copy</button>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="uppercase text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-2 pr-3">Timestamp</th>
-              <th class="py-2 pr-3">Tenant</th>
-              <th class="py-2 pr-3">Model</th>
-              <th class="py-2 pr-3">Status</th>
-              <th class="py-2 pr-3">Cache</th>
-              <th class="py-2 pr-3">Failover</th>
-              <th class="py-2 pr-3">PII</th>
-              <th class="py-2 pr-3">Latency</th>
-              <th class="py-2">Cost (USD)</th>
-            </tr>
-          </thead>
-          <tbody id="auditTableBody" class="divide-y divide-slate-800/70 text-slate-300"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
 
   <script>
     const STORAGE_KEY = "llm_gw_admin_key";
     let spendChart = null;
     let cacheChart = null;
+    let autoRefreshTimer = null;
+    let cachedAuditItems = [];
 
     function getAdminKey() {
       return sessionStorage.getItem(STORAGE_KEY) || "";
     }
 
-    function saveAdminKey() {
-      const val = document.getElementById("adminKeyInput").value.trim();
-      if (val) {
-        sessionStorage.setItem(STORAGE_KEY, val);
-        refreshAll();
-      }
+    function showToast(message, tone = "neutral") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const border =
+        tone === "success" ? "border-emerald-500/40 text-emerald-300" :
+        tone === "error" ? "border-rose-500/40 text-rose-300" :
+        "border-[#27272a] text-zinc-200";
+      toast.className = `rounded-md border bg-[#111113] px-3.5 py-2 text-xs shadow-lg transition-opacity ${border}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
     }
 
     function showError(msg) {
       const el = document.getElementById("errorBanner");
+      const txt = document.getElementById("errorText");
       if (!msg) {
         el.classList.add("hidden");
-        el.textContent = "";
+        txt.textContent = "";
       } else {
         el.classList.remove("hidden");
-        el.textContent = msg;
+        txt.textContent = msg;
+      }
+    }
+
+    function openAuthModal() {
+      document.getElementById("adminKeyInput").value = getAdminKey();
+      document.getElementById("authModal").classList.remove("hidden");
+    }
+
+    function closeAuthModal() {
+      document.getElementById("authModal").classList.add("hidden");
+    }
+
+    function submitAuthModal(e) {
+      e.preventDefault();
+      const val = document.getElementById("adminKeyInput").value.trim();
+      if (val) {
+        sessionStorage.setItem(STORAGE_KEY, val);
+        closeAuthModal();
+        refreshAll();
+      }
+    }
+
+    function clearAdminKey() {
+      sessionStorage.removeItem(STORAGE_KEY);
+      document.getElementById("adminKeyInput").value = "";
+      closeAuthModal();
+      setAuthBadge(false, "Disconnected");
+      showToast("Admin API key cleared");
+    }
+
+    function openCreateKeyModal() {
+      document.getElementById("newKeyBanner").classList.add("hidden");
+      document.getElementById("createKeyModal").classList.remove("hidden");
+    }
+
+    function closeCreateKeyModal() {
+      document.getElementById("createKeyModal").classList.add("hidden");
+    }
+
+    function setAuthBadge(connected, label) {
+      const dot = document.getElementById("connDot");
+      const statusEl = document.getElementById("authStatus");
+      statusEl.textContent = label;
+      if (connected) {
+        dot.className = "h-1.5 w-1.5 rounded-full bg-emerald-400";
+      } else if (label === "Auth failed") {
+        dot.className = "h-1.5 w-1.5 rounded-full bg-rose-400";
+      } else {
+        dot.className = "h-1.5 w-1.5 rounded-full bg-zinc-500";
+      }
+    }
+
+    function switchView(view) {
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const active = btn.getAttribute("data-nav") === view;
+        btn.className = active
+          ? "nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-100 bg-[#18181b]"
+          : "nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition text-zinc-400 hover:text-zinc-200 hover:bg-[#18181b]";
+      });
+      const targetId = `section-${view}`;
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function setAutoRefresh(msStr) {
+      if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+      }
+      const ms = parseInt(msStr, 10);
+      if (ms > 0) {
+        autoRefreshTimer = setInterval(refreshAll, ms);
+        showToast(`Auto-refresh set to ${ms / 1000}s`);
       }
     }
 
@@ -212,6 +522,15 @@
         throw new Error(`HTTP ${resp.status}: ${body}`);
       }
       return resp;
+    }
+
+    function renderSkeletonRows(tbodyId, cols, rows = 4) {
+      const tbody = document.getElementById(tbodyId);
+      tbody.innerHTML = Array.from({ length: rows }).map(() => `
+        <tr class="animate-pulse">
+          ${Array.from({ length: cols }).map(() => `<td class="py-3 px-4"><div class="h-3 bg-zinc-800 rounded w-3/4"></div></td>`).join("")}
+        </tr>
+      `).join("");
     }
 
     async function loadSummary() {
@@ -228,10 +547,12 @@
         totalPii += t.pii_redactions;
       });
 
-      const hitRate = totalReq > 0 ? ((totalHits / totalReq) * 100).toFixed(1) : "0.0";
+      const hitRate = totalReq > 0 ? ((totalHits / totalReq) * 100) : 0;
       document.getElementById("kpiRequests").textContent = totalReq.toLocaleString();
       document.getElementById("kpiSpend").textContent = `$${totalSpend.toFixed(4)}`;
-      document.getElementById("kpiCache").textContent = `${hitRate}% ($${totalSavings.toFixed(4)})`;
+      document.getElementById("kpiCacheRate").textContent = `${hitRate.toFixed(1)}%`;
+      document.getElementById("kpiSavings").textContent = `+$${totalSavings.toFixed(4)} saved`;
+      document.getElementById("kpiCacheBar").style.width = `${Math.min(100, hitRate).toFixed(1)}%`;
       document.getElementById("kpiPii").textContent = totalPii.toLocaleString();
 
       renderCharts(tenants, totalHits, Math.max(0, totalReq - totalHits));
@@ -247,17 +568,36 @@
           datasets: [{
             label: "Spend (USD)",
             data: tenants.map(t => t.total_spend_usd),
-            backgroundColor: "#6366f1",
-            borderRadius: 6,
+            backgroundColor: "#38bdf8",
+            borderRadius: 4,
+            maxBarThickness: 36,
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#18181b",
+              borderColor: "#27272a",
+              borderWidth: 1,
+              titleColor: "#fafafa",
+              bodyColor: "#a1a1aa",
+              padding: 10,
+            }
+          },
           scales: {
-            x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
-            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+            x: {
+              ticks: { color: "#71717a", font: { family: "JetBrains Mono", size: 11 } },
+              grid: { color: "rgba(255,255,255,0.06)" },
+              border: { color: "#27272a" }
+            },
+            y: {
+              ticks: { color: "#71717a", font: { family: "JetBrains Mono", size: 11 } },
+              grid: { color: "rgba(255,255,255,0.06)" },
+              border: { color: "#27272a" }
+            }
           }
         }
       });
@@ -270,14 +610,27 @@
           labels: ["Cache Hits", "Cache Misses"],
           datasets: [{
             data: [totalHits, totalMisses],
-            backgroundColor: ["#38bdf8", "#334155"],
+            backgroundColor: ["#10b981", "#27272a"],
             borderWidth: 0
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: "#cbd5e1" } } }
+          cutout: "70%",
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { color: "#a1a1aa", boxWidth: 10, font: { family: "Inter", size: 11 } }
+            },
+            tooltip: {
+              backgroundColor: "#18181b",
+              borderColor: "#27272a",
+              borderWidth: 1,
+              titleColor: "#fafafa",
+              bodyColor: "#a1a1aa",
+            }
+          }
         }
       });
     }
@@ -288,34 +641,52 @@
       const container = document.getElementById("circuitBadges");
       container.innerHTML = "";
       (data.circuits || []).forEach(c => {
-        const badgeColor =
-          c.state === "closed" ? "bg-emerald-950 border-emerald-700 text-emerald-300" :
-          c.state === "half_open" ? "bg-amber-950 border-amber-700 text-amber-300" :
-          "bg-rose-950 border-rose-700 text-rose-300";
-        const div = document.createElement("div");
-        div.className = `px-3 py-1.5 rounded-lg border text-xs font-medium ${badgeColor}`;
-        div.textContent = `${c.model}: ${c.state.toUpperCase()} (failures=${c.failures})`;
-        container.appendChild(div);
+        const dotColor =
+          c.state === "closed" ? "bg-emerald-400" :
+          c.state === "half_open" ? "bg-amber-400" :
+          "bg-rose-400";
+        const stateText =
+          c.state === "closed" ? "text-emerald-400" :
+          c.state === "half_open" ? "text-amber-400" :
+          "text-rose-400";
+        const card = document.createElement("div");
+        card.className = "rounded-md border border-[#27272a] bg-[#09090b] px-3 py-2.5 flex items-center justify-between";
+        card.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="h-2 w-2 rounded-full ${dotColor}"></span>
+            <span class="font-mono text-xs text-zinc-200 truncate">${c.model}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono text-[11px] uppercase ${stateText}">${c.state}</span>
+            <span class="text-[11px] font-mono tabular-nums text-zinc-500">err:${c.failures}</span>
+          </div>
+        `;
+        container.appendChild(card);
       });
     }
 
     async function loadKeys() {
+      renderSkeletonRows("keysTableBody", 6, 3);
       const resp = await apiFetch("/admin/keys");
       const keys = await resp.json();
       const tbody = document.getElementById("keysTableBody");
+      if (!keys.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 px-4 text-center text-zinc-500">No virtual keys created yet.</td></tr>`;
+        return;
+      }
       tbody.innerHTML = keys.map(k => `
-        <tr>
-          <td class="py-2 pr-4 font-mono text-xs">${k.key_prefix}...</td>
-          <td class="py-2 pr-4">${k.tenant_id}</td>
-          <td class="py-2 pr-4">$${Number(k.monthly_budget_usd).toFixed(2)}</td>
-          <td class="py-2 pr-4">${k.rpm_limit}</td>
-          <td class="py-2 pr-4">
-            <span class="px-2 py-0.5 rounded-full text-xs ${k.is_active ? "bg-emerald-950 text-emerald-300" : "bg-slate-800 text-slate-400"}">
+        <tr class="hover:bg-[#18181b]/70 transition">
+          <td class="py-2.5 px-4 font-mono text-xs text-zinc-200">${k.key_prefix}…</td>
+          <td class="py-2.5 px-4 font-mono text-xs text-zinc-300">${k.tenant_id}</td>
+          <td class="py-2.5 px-4 font-mono tabular-nums text-zinc-300">$${Number(k.monthly_budget_usd).toFixed(2)}</td>
+          <td class="py-2.5 px-4 font-mono tabular-nums text-zinc-300">${k.rpm_limit}</td>
+          <td class="py-2.5 px-4">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${k.is_active ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-zinc-700 bg-zinc-800/60 text-zinc-400"}">
               ${k.is_active ? "Active" : "Revoked"}
             </span>
           </td>
-          <td class="py-2">
-            ${k.is_active ? `<button onclick="revokeKey('${k.id}')" class="text-rose-400 hover:text-rose-300 text-xs">Revoke</button>` : "-"}
+          <td class="py-2.5 px-4 text-right">
+            ${k.is_active ? `<button onclick="revokeKey('${k.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-medium">Revoke</button>` : `<span class="text-zinc-600">—</span>`}
           </td>
         </tr>
       `).join("");
@@ -336,48 +707,85 @@
       const created = await resp.json();
       document.getElementById("newKeyValue").textContent = created.api_key;
       document.getElementById("newKeyBanner").classList.remove("hidden");
+      showToast(`Virtual key created for ${created.tenant_id}`, "success");
       await loadKeys();
     }
 
     function copyNewKey() {
       const key = document.getElementById("newKeyValue").textContent;
       navigator.clipboard.writeText(key);
+      showToast("API key copied to clipboard", "success");
     }
 
     async function revokeKey(id) {
       await apiFetch(`/admin/keys/${id}`, { method: "DELETE" });
+      showToast("Virtual key revoked", "neutral");
       await loadKeys();
     }
 
     async function loadAuditLogs() {
-      const params = new URLSearchParams({ limit: "50", offset: "0" });
-      const tenant = document.getElementById("filterTenant").value.trim();
+      renderSkeletonRows("auditTableBody", 9, 5);
+      const params = new URLSearchParams({ limit: "100", offset: "0" });
       const status = document.getElementById("filterStatus").value;
-      if (tenant) params.set("tenant_id", tenant);
       if (status) params.set("status_code", status);
 
       const resp = await apiFetch(`/admin/audit-logs?${params.toString()}`);
       const data = await resp.json();
+      cachedAuditItems = data.items || [];
+      renderAuditRows();
+    }
+
+    function renderAuditRows() {
+      const search = document.getElementById("searchLogs").value.trim().toLowerCase();
+      const cacheFilter = document.getElementById("filterCache").value;
+      const piiFilter = document.getElementById("filterPii").value;
+
+      const filtered = cachedAuditItems.filter(row => {
+        if (search && !row.tenant_id.toLowerCase().includes(search) && !row.model.toLowerCase().includes(search)) {
+          return false;
+        }
+        if (cacheFilter === "hit" && !row.cache_hit) return false;
+        if (cacheFilter === "miss" && row.cache_hit) return false;
+        if (piiFilter === "redacted" && !row.pii_redacted) return false;
+        if (piiFilter === "clean" && row.pii_redacted) return false;
+        return true;
+      });
+
       const tbody = document.getElementById("auditTableBody");
-      tbody.innerHTML = (data.items || []).map(row => `
-        <tr>
-          <td class="py-2 pr-3 font-mono">${row.timestamp.slice(0, 19).replace("T", " ")}</td>
-          <td class="py-2 pr-3">${row.tenant_id}</td>
-          <td class="py-2 pr-3">${row.model}</td>
-          <td class="py-2 pr-3">${row.status_code}</td>
-          <td class="py-2 pr-3">${row.cache_hit ? "HIT" : "MISS"}</td>
-          <td class="py-2 pr-3">${row.failover_used ? "YES" : "NO"}</td>
-          <td class="py-2 pr-3">${row.pii_redacted ? row.pii_types.join(", ") : "-"}</td>
-          <td class="py-2 pr-3">${row.latency_ms} ms</td>
-          <td class="py-2">$${Number(row.estimated_cost_usd).toFixed(6)}</td>
-        </tr>
-      `).join("");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-6 px-4 text-center text-zinc-500">No matching audit log entries.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(row => {
+        const statusPill =
+          row.status_code === 200 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" :
+          row.status_code === 402 || row.status_code === 429 ? "border-amber-500/30 bg-amber-500/10 text-amber-400" :
+          "border-rose-500/30 bg-rose-500/10 text-rose-400";
+        return `
+          <tr class="hover:bg-[#18181b]/70 transition">
+            <td class="py-2 px-4 font-mono tabular-nums text-zinc-400 whitespace-nowrap">${row.timestamp.slice(0, 19).replace("T", " ")}</td>
+            <td class="py-2 px-3 font-mono text-zinc-200">${row.tenant_id}</td>
+            <td class="py-2 px-3 font-mono text-zinc-300">${row.model}</td>
+            <td class="py-2 px-3">
+              <span class="inline-flex px-1.5 py-0.5 rounded border font-mono text-[11px] ${statusPill}">${row.status_code}</span>
+            </td>
+            <td class="py-2 px-3">
+              <span class="inline-flex px-1.5 py-0.5 rounded border font-mono text-[11px] ${row.cache_hit ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-zinc-700 bg-zinc-800/50 text-zinc-400"}">${row.cache_hit ? "HIT" : "MISS"}</span>
+            </td>
+            <td class="py-2 px-3 font-mono text-[11px] ${row.failover_used ? "text-amber-400" : "text-zinc-500"}">${row.failover_used ? "YES" : "NO"}</td>
+            <td class="py-2 px-3 font-mono text-[11px] ${row.pii_redacted ? "text-amber-400" : "text-zinc-600"}">${row.pii_redacted ? row.pii_types.join(", ") : "—"}</td>
+            <td class="py-2 px-3 font-mono tabular-nums text-right text-zinc-300">${row.latency_ms} ms</td>
+            <td class="py-2 px-4 font-mono tabular-nums text-right text-zinc-200">$${Number(row.estimated_cost_usd).toFixed(6)}</td>
+          </tr>
+        `;
+      }).join("");
     }
 
     async function exportReport(format) {
       const params = new URLSearchParams({ format });
-      const tenant = document.getElementById("filterTenant").value.trim();
-      if (tenant) params.set("tenant_id", tenant);
+      const tenant = document.getElementById("searchLogs").value.trim();
+      if (tenant && !tenant.includes(" ")) params.set("tenant_id", tenant);
 
       const resp = await apiFetch(`/admin/reports/export?${params.toString()}`);
       const blob = await resp.blob();
@@ -389,33 +797,31 @@
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      showToast(`Exported ${format.toUpperCase()} audit report`, "success");
     }
 
     async function refreshAll() {
       const key = getAdminKey();
-      const statusEl = document.getElementById("authStatus");
       if (!key) {
-        statusEl.textContent = "Not authenticated";
-        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400";
+        setAuthBadge(false, "Disconnected");
+        openAuthModal();
         return;
       }
       try {
         showError("");
         await Promise.all([loadSummary(), loadCircuits(), loadKeys(), loadAuditLogs()]);
-        statusEl.textContent = "Authenticated";
-        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300";
+        setAuthBadge(true, "Connected");
       } catch (err) {
         showError(err.message);
-        statusEl.textContent = "Auth failed";
-        statusEl.className = "text-xs px-2.5 py-1 rounded-full bg-rose-950 text-rose-300";
+        setAuthBadge(false, "Auth failed");
       }
     }
 
     window.addEventListener("DOMContentLoaded", () => {
-      const existing = getAdminKey();
-      if (existing) {
-        document.getElementById("adminKeyInput").value = existing;
+      if (getAdminKey()) {
         refreshAll();
+      } else {
+        openAuthModal();
       }
     });
   </script>

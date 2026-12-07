@@ -60,8 +60,8 @@ probes:
     failureThreshold: 3
 
 config:
-  primaryModel: "gemini-2.5-flash"
-  fallbackModel: "gemini-2.5-flash-lite"
+  primaryModel: "gemini-3.5-flash"
+  fallbackModel: "gemini-3.5-flash-lite"
   rateLimitPerMin: "20"
   cacheTtlSeconds: "300"
   otelServiceName: "llm-guardrail-gateway"

@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 # Approximate USD per 1M tokens (input, output) for cost telemetry.
 _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash": (0.15, 0.60),
+    "gemini-3.5-flash-lite": (0.075, 0.30),
     "gemini-2.5-flash": (0.15, 0.60),
     "gemini-2.5-flash-lite": (0.075, 0.30),
     "gemini-2.0-flash": (0.10, 0.40),
